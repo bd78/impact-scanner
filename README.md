@@ -30,6 +30,19 @@ If scripts are blocked: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 The database is `targets.db` next to this file, with a JPEG copy of every saved photo
 (max 2500 px) in `images\` beside it; pass another path to `run.ps1` to change it.
 
+## Rust edition
+
+The same application rewritten in Rust (egui UI, no Python or OpenCV needed) lives in
+`crates/`. It opens the same `targets.db`, so both versions can be used side by side.
+
+```powershell
+cargo run -p impact-scanner --release -- targets.db
+```
+
+Detection gives the same scores as the Python version on the sample photos (the JPEG
+decoder differs slightly, so a few blob areas move by a pixel or two). HEIC/HEIF and
+AVIF photos cannot be opened yet: convert them to JPEG first.
+
 ## Workflow
 
 1. **Open image** (JPEG, PNG, HEIC, ...).

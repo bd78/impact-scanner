@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Tests
+        run: cargo test --workspace --release
+
+      - name: Build release
+        run: cargo build -p impact-scanner --release
+
+      # the app looks for the network next to the exe, in models/
+      - name: Package
+        shell: pwsh
+        run: |
+          $out = "dist/impact-scanner"
+          New-Item -ItemType Directory -Force "$out/models" | Out-Null
+          Copy-Item target/release/impact-scanner.exe $out/
+          Copy-Item target_analyzer/models/hole_net.onnx, target_analyzer/models/hole_net.json "$out/models/"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: impact-scanner-windows
+          path: dist/impact-scanner
+          if-no-files-found: error
