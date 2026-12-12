@@ -9,7 +9,19 @@ records give you the average group size per weapon, with its standard deviation.
 
 ## 1. Installation (Windows)
 
-Requirements: Windows 10/11 and Python 3.10 or newer (https://www.python.org/downloads/,
+The application exists in two editions that use the same `targets.db`, photo copies,
+settings and network, so you can switch at any time (details in `README.md`):
+
+- **Python edition** (this section): runs from source, opens every photo format.
+- **Rust edition**: no Python needed. Download the `impact-scanner-windows` artefact of
+  the latest successful run in the GitHub *Actions* tab (or build it, see
+  `README.md`), unzip it and start `impact-scanner.exe`, keeping the `models` folder
+  next to it. It opens `targets.db` in the current folder; to use your existing data
+  start it as `impact-scanner.exe C:\path\to\targets.db`. It cannot open HEIC/HEIF
+  or AVIF photos yet: convert them to JPEG first. The rest of this guide applies to
+  both editions.
+
+Python edition requirements: Windows 10/11 and Python 3.10 or newer (https://www.python.org/downloads/,
 tick *Add python.exe to PATH* during installation).
 
 1. Open PowerShell in the application folder (right-click the folder, *Open in Terminal*).
@@ -49,7 +61,8 @@ The detector works on any phone photo, but these habits make it reliable:
 - **Even light** without hard shadows across the target (no phone shadow, no window
   glare). Soft shadows are tolerated.
 - Keep the **whole target** in the frame with some paper margin around it.
-- Accepted formats: JPEG, JPG, JFIF, PNG, HEIC/HEIF (iPhone), AVIF, BMP, TIFF, WebP.
+- Accepted formats: JPEG, JPG, JFIF, PNG, HEIC/HEIF (iPhone), AVIF, BMP, TIFF, WebP
+  (the Rust edition does not open HEIC/HEIF and AVIF yet).
   The photo is rotated automatically according to the phone's orientation data.
 
 ## 3. The main window
@@ -402,10 +415,10 @@ backing. Change a parameter and click **Analyse impacts** again to see its effec
 | Holes showing a nearly black backing (black board, very dark wood in a shadow) are missed | Pick that background colour inside a hole (4.3.1), or choose the **Neural network** detector. On black print a black background cannot be told from the print by colour: use the network, or add the holes with **Add impact**. |
 | Silhouette, square or other non-round target: holes in the black print are missed | The colour rules only look inside a *round* black disc for bright holes. Choose the **Neural network** detector. The auto scale also needs a black circle: use **Measure 2 points**, and group with **Auto-group: distance** or **New**. |
 | The colour rules find nothing, or hundreds of spots, on an unusual target (splatter target, silhouette, coloured rings, drawing) | Choose the **Neural network** detector, or pick the background colour and tick *Use only this colour*. |
-| *Neural network: no model file* under the detector list | The file `target_analyzer\models\hole_net.onnx` is missing. Reinstall the application, or train it again (section 9). |
+| *Neural network: no model file* under the detector list | The file `target_analyzer\models\hole_net.onnx` is missing. Reinstall the application, or train it again (section 9). In the Rust edition the `models` folder must be next to `impact-scanner.exe`. |
 | A card gives fewer groups than diagrams | A circle broken by the grid line or by writing is not found. Press **New** to create the missing group and click its shots, or move them with **Move impact to selected group**. |
 | A shot between two diagrams went to the wrong group | Select the right group and use **Move impact to selected group**. |
-| Cannot open a `.heic` file | Run `.\setup.ps1` again; it installs the `pillow-heif` package. |
+| Cannot open a `.heic` file | Python edition: run `.\setup.ps1` again; it installs the `pillow-heif` package. Rust edition: convert the photo to JPEG first. |
 | The app does not start | Run `.\setup.ps1` and read its last lines; it checks every library. |
 
 ## 9. Teaching the network your own targets
@@ -424,9 +437,11 @@ hole. It came with labels for the sample photos; your own targets make it better
 3. When you have a few new labels, retrain the network. This needs an extra Python
    environment with PyTorch (about 3 GB, a few minutes of training with an NVIDIA
    graphics card, an hour or more without); the steps are in `docs\TECHNICAL.md`,
-   section *Hole detection network*. The new model replaces
+   section 10 (*Hole detection network*). The new model replaces
    `target_analyzer\models\hole_net.onnx`, and the text under the detector list shows
-   its new scores.
+   its new scores. Training is done with the Python edition (`README.md`, *Training the
+   network*); in the Rust edition copy the new `models` files next to the exe
+   first, then restart the app.
 
 Label torn regions carefully: put one circle on each shot you can tell apart. Where
 shots cannot be told apart, the technical documentation explains how to mark the region
