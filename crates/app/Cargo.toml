@@ -1,0 +1,19 @@
+[package]
+name = "impact-scanner"
+description = "Target impact analyser: desktop app (egui)"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+impact-core.workspace = true
+anyhow.workspace = true
+serde_json.workspace = true
+image.workspace = true
+eframe = "0.38"
+egui_extras = "0.38"
+rfd = "0.15"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+
+[lints]
+workspace = true

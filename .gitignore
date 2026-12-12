@@ -8,3 +8,4 @@ target/
 # new sample photos stay local (stock images, not ours to publish); files already
 # tracked in samples/ stay tracked. Use "git add -f" for a photo you own.
 samples/*
+.claude/

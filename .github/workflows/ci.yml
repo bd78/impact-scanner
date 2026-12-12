@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows-release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # third-party actions pinned to a commit: a moved tag cannot change what runs
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          toolchain: stable
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Tests
+        run: cargo test --workspace --release
+
+      - name: Build release
+        run: cargo build -p impact-scanner --release
+
+      # the app looks for the network next to the exe, in models/
+      - name: Package
+        shell: pwsh
+        run: |
+          $out = "dist/impact-scanner"
+          New-Item -ItemType Directory -Force "$out/models" | Out-Null
+          Copy-Item target/release/impact-scanner.exe $out/
+          Copy-Item target_analyzer/models/hole_net.onnx, target_analyzer/models/hole_net.json "$out/models/"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: impact-scanner-windows
+          path: dist/impact-scanner
+          if-no-files-found: error
