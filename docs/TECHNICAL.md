@@ -3,11 +3,13 @@
 Audience: developers and AI coding agents working on this repository. This document
 describes the structure, the data flow, the detection algorithm with its tuned
 constants, the database schema, and the known limitations. Read it before changing
-`target_analyzer/`.
+`target_analyzer/` (Python edition) or `crates/` (Rust edition, §11). Sections 3 to 10
+describe the Python modules; the Rust modules mirror them one to one (§11.2).
 
 ## 1. Purpose and scope
 
-A Windows desktop application (pure Python) that:
+A Windows desktop application that exists in two editions sharing all data files
+(Python: Tkinter + OpenCV, §2 to §10; Rust: egui, §11). It:
 
 1. loads a photo of a paper shooting target;
 2. lets the user define the pixel-to-millimetre scale;
@@ -35,7 +37,12 @@ py-detect-impact/
 ├── run.ps1                 starts the app: .venv\Scripts\python -m target_analyzer [db]
 ├── requirements.txt        opencv-python-headless, numpy, pillow, pillow-heif
 ├── requirements-train.txt  + torch, onnx: training the hole network only (.venv-train, git-ignored)
-├── README.md               short overview
+├── build_exe.py            PyInstaller build of the Python edition (target\\TargetAnalyzer\\)
+├── build_release.py        versioned zip + GitHub release of that exe (needs gh)
+├── Cargo.toml, Cargo.lock  Rust workspace (crates/core, crates/app), lints, profiles
+├── crates/                 Rust edition (§11)
+├── .github/workflows/ci.yml  fmt, clippy, tests, release build, artefact (§12)
+├── README.md               overview, setup, build, training, CI
 ├── docs/
 │   ├── USER_GUIDE.md       end-user manual
 │   └── TECHNICAL.md        this file
@@ -699,7 +706,8 @@ The scale dialog is a `simpledialog.Dialog` subclass (`ScaleDialog`) returning
 
 ## 6. Testing
 
-There is no unit-test suite yet. Two checks exist:
+The Python edition has no unit-test suite yet; the Rust crates have unit tests
+(`cargo test --workspace --release`, §11.4). Two checks exist for Python:
 
 1. `tests/check_samples.py` – runs `detect_impacts` with defaults on every image in
    `samples/` (all formats, read with `images.load_image`), prints blob/impact/target/
@@ -992,3 +1000,95 @@ width and height differ from the photo stops it (the photo was replaced or rotat
   report them (the colour rules do, by design).
 - The background colours (§4.10) are not used by the network.
 - No radius per hole: impacts from the network get the single-hole area of the photo.
+
+## 11. Rust edition (`crates/`)
+
+A pure-Rust port of the application: no Python, OpenCV or system library at run time.
+It reads and writes the same `targets.db` (same `SCHEMA_VERSION`), stored photo copies
+in `images/`, settings JSON, training labels and `hole_net.onnx` as the Python edition,
+so both can be used on the same data.
+
+### 11.1 Workspace
+
+```
+Cargo.toml              workspace: edition 2024, shared deps, lints, profiles
+crates/core/            impact-core: everything except the GUI (a library + one binary)
+crates/app/             impact-scanner: the egui/eframe application
+```
+
+Workspace lints: `unsafe_code = forbid`; clippy `unwrap_used`, `expect_used` and
+`panic` = deny (use `?` / `anyhow`). Dev profile: `opt-level = 1` for the workspace and
+3 for dependencies, because detection loops over every pixel (unoptimised ~30x slower);
+always run the app and `check_samples` with `--release`.
+
+### 11.2 Module map (Python to Rust)
+
+| Python (`target_analyzer/`) | Rust (`crates/core/src/`) | Notes |
+|---|---|---|
+| `detection.py` (OpenCV) | `detection.rs` + `imgproc.rs` | `imgproc.rs` replaces each OpenCV call (resize `INTER_AREA`, grey closing, Gaussian blur, morphology, contours, k-means, ...) following the OpenCV convention so the tuned constants of §4 still hold |
+| `hole_model.py` (cv2.dnn) | `hole_model.rs` (tract-onnx) | same pre/post-processing (§10.5); `default_model_path()` looks for `models/hole_net.onnx` next to the exe, else `target_analyzer/models/` of the repository |
+| `labels.py`, `stats.py`, `db.py`, `images.py`, `export.py`, `recordfilter.py`, `drawstyle.py` | same names, `.rs` | `db.rs` uses `rusqlite` (bundled SQLite) |
+| `ui.py` (Tkinter) | `crates/app/src/` | `app.rs` state and actions, `tabs.rs` the tabs, `canvas.rs` image view and tools, `draw.rs` overlays, `view.rs` zoom/pan maths |
+| `tests/check_samples.py` | `bin/check_samples.rs` | same scoring, images to `tests/out/rust/` |
+
+`impact-core` has no GUI dependency; the same rule as in Python applies (detection,
+stats and drawstyle know nothing of the UI or SQLite).
+
+### 11.3 Differences from the Python edition
+
+- Photo formats: JPEG, PNG, WebP, BMP, TIFF, GIF (`image` crate). HEIC/HEIF and AVIF
+  are not supported yet: convert them first.
+- JPEG decoding differs slightly from Pillow/OpenCV, so some blob areas move by a pixel
+  or two; scores on the samples match the Python edition closely, not bit for bit.
+- `_split_blob` k-means is seeded deterministically in Rust; the Python one varies from
+  run to run (§4).
+- No training code: the network is trained with PyTorch (§10.3) and the exported ONNX is
+  shared. Operators used by the network are the ones tract supports (§10.3).
+- A schema change must land in `db.py` and `db.rs` together with the same
+  `SCHEMA_VERSION` and an idempotent migration step.
+
+### 11.4 Build, run, check
+
+```powershell
+cargo run -p impact-scanner --release                   # opens targets.db in the current folder
+cargo run -p impact-scanner --release -- C:\path\to\targets.db   # another database
+cargo build -p impact-scanner --release                 # target\release\impact-scanner.exe
+cargo fmt --all --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace --release
+cargo run -p impact-core --release --bin check_samples            # scores + images in tests\out\rust\
+cargo run -p impact-core --release --bin check_samples -- --net   # also the network
+```
+
+After touching `detection.rs` or `imgproc.rs`, run `check_samples` (with and without
+`--net`), compare the scores with `tests\check_samples.py`, and look at the images in
+`tests\out\rust\`. The exe needs `models\hole_net.onnx` (and `hole_net.json` for the
+threshold) beside it when moved out of the repository. Toolchain: stable Rust with
+edition 2024 support; on Linux egui needs the windowing development packages (X11 /
+Wayland, xkbcommon, GL).
+
+## 12. Continuous integration and artefacts (`.github/workflows/ci.yml`)
+
+One job, `windows-release`, on `windows-latest`. Triggers: push to `main` and `feat/**`,
+every pull request, manual `workflow_dispatch`. Permissions: `contents: read` only.
+Third-party actions are pinned to a commit SHA (`dtolnay/rust-toolchain`,
+`Swatinem/rust-cache`); update the SHA and the version comment together.
+
+| Step | Command / action | Fails when |
+|---|---|---|
+| Checkout | `actions/checkout` | |
+| Toolchain | stable + `clippy`, `rustfmt` | |
+| Cache | `Swatinem/rust-cache` | |
+| Format | `cargo fmt --all --check` | any file not rustfmt-clean |
+| Clippy | `cargo clippy --workspace --all-targets -- -D warnings` | any warning |
+| Tests | `cargo test --workspace --release` | a test fails |
+| Build | `cargo build -p impact-scanner --release` | compile error |
+| Package | `dist/impact-scanner/impact-scanner.exe` + `dist/impact-scanner/models/hole_net.{onnx,json}` | |
+| Upload | `actions/upload-artifact` as **`impact-scanner-windows`** | the folder is missing (`if-no-files-found: error`) |
+
+The artefact is the folder ready to run: unzip, keep `models/` beside the exe, start
+`impact-scanner.exe`. The workflow does not create a GitHub release or tag; there is no
+CI for the Python edition (its exe is built locally with `build_exe.py` /
+`build_release.py`, which needs PyInstaller and, for a release, the `gh` CLI).
+A new network (§10.6) reaches the artefact by committing `hole_net.onnx` and
+`hole_net.json`; the Package step copies them from `target_analyzer/models/`.
