@@ -13,7 +13,7 @@ jobs:
   windows-release:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -42,7 +42,7 @@ jobs:
           Copy-Item target/release/impact-scanner.exe $out/
           Copy-Item target_analyzer/models/hole_net.onnx, target_analyzer/models/hole_net.json "$out/models/"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: impact-scanner-windows
           path: dist/impact-scanner
