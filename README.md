@@ -235,11 +235,11 @@ pixels, optional radius, `ignore` boxes, `group`; format in `target_analyzer/lab
   on the same side of every train/validation split.
 - For a torn region where individual shots cannot be told apart, add an `ignore` box
   by hand in the JSON instead of guessing points: the network is then not penalised there.
-- Keep the photo in `samples\` (git-ignored, your photos stay local), and put it there
-  *before* saving the label: the label records the photo's path, so moving it afterwards
-  makes the training skip it. A label whose
-  size differs from its photo stops the training (the photo was replaced or rotated:
-  never rotate a labelled photo, label the rotated copy as a new photo).
+- The app also copies the photo to `training\images\` (git-ignored, your photos stay
+  local) next to the label, and the label records that path: do not move or rename the
+  photo afterwards, or the training skips it. A label whose size differs from its photo
+  stops the training (the photo was replaced or rotated: never rotate a labelled photo,
+  label the rotated copy as a new photo).
 
 ### 2. Train
 
@@ -256,10 +256,11 @@ py -3.11 -m venv .venv-train
 
 These commands use the labels in the repository's `training\labels` and overwrite the
 repository model. If you run the app with a database outside the repository, it saves
-labels beside that database: copy them into `training\labels` (and make sure each
-label's photo path still resolves, see above) first (`--base DIR` makes
-the trainer read *only* `DIR\training\labels`, so the existing training photos would be
-left out), and `check_samples` scores only the repository's `samples\` and labels.
+labels and photo copies beside that database: copy `training\labels` and
+`training\images` into the repository's folders first (`--base DIR` makes the trainer
+read *only* `DIR\training\labels`, so the existing training photos would be left out;
+the `image` path of each copied label must still resolve),
+and `check_samples` scores only the repository's `samples\` and labels.
 
 The default run has two phases: train on about 80 % of the photos and score the held-out
 ones (against the colour rules too), then train on all photos and export
